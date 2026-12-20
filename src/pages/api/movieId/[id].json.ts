@@ -3,16 +3,33 @@ import type { APIRoute } from "astro";
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ params, request }) => {
+const MOVIE_CACHE_CONTROL =
+  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+const NOT_FOUND_CACHE_CONTROL = "public, max-age=600, s-maxage=3600";
+
+export const GET: APIRoute = async ({ params }) => {
   const id = params.id ?? "";
 
-  if (id) {
-    const data = await getDetailsMovie(id);
-    return new Response(JSON.stringify(data), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
+  if (!/^\d+$/.test(id)) {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" },
     });
   }
 
-  return new Response(null, { status: 404 });
+  const data = await getDetailsMovie(id);
+  if (!data || Array.isArray(data) || typeof data.id !== "number") {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": NOT_FOUND_CACHE_CONTROL },
+    });
+  }
+
+  return new Response(JSON.stringify(data), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": MOVIE_CACHE_CONTROL,
+    },
+  });
 };

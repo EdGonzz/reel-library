@@ -23,9 +23,11 @@ const { movieId, img, title, average, alt, overview, runtime, genres } =
 const credits = await getDetailsMovie(movieId, "/credits");
 
 function getMostPopularDirector(credits: Credits) {
-  let directors = credits.crew.filter(
-    (crew: Cast) => crew && crew.department === "Directing"
-  );
+  let directors = Array.isArray(credits?.crew)
+    ? credits.crew.filter(
+        (crew: Cast) => crew && crew.department === "Directing"
+      )
+    : [];
 
   if (directors.length > 0) {
     return directors.sort((a, b) => b.popularity - a.popularity);

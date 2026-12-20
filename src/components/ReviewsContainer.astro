@@ -14,7 +14,7 @@ const { movieId } = Astro.props;
 const reviews = await getDetailsMovie(movieId, "/reviews");
 
 function getReviews(reviews: MoviesReviews) {
-  let movies = reviews.results;
+  let movies = Array.isArray(reviews?.results) ? reviews.results : [];
 
   if (movies.length > 0) {
     return movies.filter((movie) => movie.author_details?.avatar_path);

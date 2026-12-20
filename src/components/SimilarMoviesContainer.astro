@@ -14,7 +14,9 @@ const { movieId } = Astro.props;
 const similarMovies = await getDetailsMovie(movieId, "/similar");
 
 function getSimilarMovies(similarMovies: SimilarMovies) {
-  let movies = similarMovies.results;
+  let movies = Array.isArray(similarMovies?.results)
+    ? similarMovies.results
+    : [];
 
   if (movies.length > 0) {
     return movies.sort((a, b) => b.popularity - a.popularity);
