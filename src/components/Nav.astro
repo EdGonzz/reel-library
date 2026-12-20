@@ -76,32 +76,45 @@ import Search from "@/assets/svg/Search.svg";
       }
     });
 
-    $searchInput.addEventListener("keyup", (e) => {
-      clearTimeout(debounceTimer);
-      let query = $searchInput.value;
+    const MAX_QUERY_LENGTH = 100;
 
-      if (query.length < 2) {
+    $searchInput.addEventListener("input", () => {
+      clearTimeout(debounceTimer);
+      const query = $searchInput.value.trim();
+
+      if (query.length <= 2 || query.length > MAX_QUERY_LENGTH) {
         $searchContainer.innerHTML = ``;
         return;
       }
 
-      if (query.length > 2) {
-        debounceTimer = setTimeout(async () => {
-          try {
-            const movies = await getMovies(query);
-            if (movies) {
-              printMovies(movies);
-            }
-          } catch (error) {
-            console.error(error);
+      debounceTimer = setTimeout(async () => {
+        try {
+          const movies = await getMovies(query);
+          if ($searchInput.value.trim() !== query) {
+            return;
           }
-        }, 500);
-      }
+          if (movies && Array.isArray(movies.results)) {
+            printMovies(movies);
+          } else {
+            $searchContainer.innerHTML = ``;
+          }
+        } catch (error) {
+          console.error(error);
+          if ($searchInput.value.trim() === query) {
+            $searchContainer.innerHTML = ``;
+          }
+        }
+      }, 500);
     });
 
     async function getMovies(query: string) {
       try {
-        const response = await fetch(`/api/query/${query}.json`);
+        const response = await fetch(
+          `/api/query/${encodeURIComponent(query)}.json`
+        );
+        if (response.status === 404) {
+          return null;
+        }
         if (!response.ok) {
           throw new Error(`Error fetching data: ${response.statusText}`);
         }
@@ -110,6 +123,7 @@ import Search from "@/assets/svg/Search.svg";
         return data;
       } catch (error) {
         console.error(error);
+        return null;
       }
     }
 

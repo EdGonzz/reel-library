@@ -1,7 +1,6 @@
 ---
 import { type DetailsMovie } from "@/types/apiDetailsMovies";
-import { type MoviesReviews } from "@/types/apiMovieReviews";
-import { getDetailsMovie } from "@/services/getDetailsMovie";
+import { getDetailsMovieResult } from "@/services/getDetailsMovie";
 import Layout from "@/layouts/Layout.astro";
 import DetailsMovies from "@/components/DetailsMovies.astro";
 import TopCast from "@/components/TopCast.astro";
@@ -10,38 +9,56 @@ import ReviewsContainer from "@/components/ReviewsContainer.astro";
 
 export const prerender = false;
 
+const MOVIE_CACHE_CONTROL =
+  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+// Malformed IDs (e.g. crawler/bot probes) can never become valid, so cache longer at the edge.
+const INVALID_ID_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400";
+// Confirmed TMDB 404s use a shorter TTL in case a movie entry is later added.
+const NOT_FOUND_CACHE_CONTROL = "public, max-age=600, s-maxage=3600";
+
 const { id: movieId } = Astro.params;
 
 if (!movieId || !/^\d+$/.test(movieId)) {
   return new Response("Not Found", {
     status: 404,
     headers: {
-      "Cache-Control": "public, max-age=3600, s-maxage=86400",
+      "Cache-Control": INVALID_ID_CACHE_CONTROL,
     },
   });
 }
 
-const rawMovieDetails = await getDetailsMovie(movieId);
-const movieDetails =
-  rawMovieDetails &&
-  !Array.isArray(rawMovieDetails) &&
-  typeof rawMovieDetails.id === "number"
-    ? (rawMovieDetails as DetailsMovie)
-    : null;
+const movieResult = await getDetailsMovieResult<DetailsMovie>(movieId);
 
-if (!movieDetails) {
-  return new Response("Not Found", {
-    status: 404,
+if (!movieResult.ok) {
+  if (movieResult.reason === "not_found") {
+    return new Response("Not Found", {
+      status: 404,
+      headers: {
+        "Cache-Control": NOT_FOUND_CACHE_CONTROL,
+      },
+    });
+  }
+
+  return new Response("Bad Gateway", {
+    status: 502,
     headers: {
-      "Cache-Control": "public, max-age=600, s-maxage=3600",
+      "Cache-Control": "no-store",
     },
   });
 }
 
-Astro.response.headers.set(
-  "Cache-Control",
-  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
-);
+const movieDetails = movieResult.data;
+
+if (!movieDetails || typeof movieDetails.id !== "number") {
+  return new Response("Bad Gateway", {
+    status: 502,
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+Astro.response.headers.set("Cache-Control", MOVIE_CACHE_CONTROL);
 
 const genres = Array.isArray(movieDetails.genres) ? movieDetails.genres : [];
 const genreNames = genres.map((genre) => genre.name).join(", ");
