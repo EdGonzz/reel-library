@@ -77,9 +77,12 @@ import Search from "@/assets/svg/Search.svg";
     });
 
     const MAX_QUERY_LENGTH = 100;
+    let searchRequestId = 0;
 
     $searchInput.addEventListener("input", () => {
       clearTimeout(debounceTimer);
+      searchRequestId++;
+      const currentRequestId = searchRequestId;
       const query = $searchInput.value.trim();
 
       if (query.length <= 2 || query.length > MAX_QUERY_LENGTH) {
@@ -90,7 +93,7 @@ import Search from "@/assets/svg/Search.svg";
       debounceTimer = setTimeout(async () => {
         try {
           const movies = await getMovies(query);
-          if ($searchInput.value.trim() !== query) {
+          if (currentRequestId !== searchRequestId) {
             return;
           }
           if (movies && Array.isArray(movies.results)) {
@@ -100,7 +103,7 @@ import Search from "@/assets/svg/Search.svg";
           }
         } catch (error) {
           console.error(error);
-          if ($searchInput.value.trim() === query) {
+          if (currentRequestId === searchRequestId) {
             $searchContainer.innerHTML = ``;
           }
         }

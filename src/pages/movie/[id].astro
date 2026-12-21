@@ -1,5 +1,10 @@
 ---
 import { type DetailsMovie } from "@/types/apiDetailsMovies";
+import { type Credits } from "@/types/apiCreditsMovie";
+import { type MoviesReviews } from "@/types/apiMovieReviews";
+import { type SimilarMovies } from "@/types/apiSimilarMovies";
+import { type VideoMovies } from "@/types/VideoMovies";
+import { type ReleaseDate } from "@/types/apiReleaseDate";
 import { getDetailsMovieResult } from "@/services/getDetailsMovie";
 import Layout from "@/layouts/Layout.astro";
 import DetailsMovies from "@/components/DetailsMovies.astro";
@@ -58,7 +63,38 @@ if (!movieDetails || typeof movieDetails.id !== "number") {
   });
 }
 
-Astro.response.headers.set("Cache-Control", MOVIE_CACHE_CONTROL);
+const [
+  creditsResult,
+  reviewsResult,
+  similarResult,
+  videosResult,
+  releaseDatesResult,
+] = await Promise.all([
+  getDetailsMovieResult<Credits>(movieId, "/credits"),
+  getDetailsMovieResult<MoviesReviews>(movieId, "/reviews"),
+  getDetailsMovieResult<SimilarMovies>(movieId, "/similar"),
+  getDetailsMovieResult<VideoMovies>(movieId, "/videos"),
+  getDetailsMovieResult<ReleaseDate>(movieId, "/release_dates"),
+]);
+
+const hasSecondaryUpstreamError = [
+  creditsResult,
+  reviewsResult,
+  similarResult,
+  videosResult,
+  releaseDatesResult,
+].some((result) => !result.ok && result.reason === "upstream_error");
+
+Astro.response.headers.set(
+  "Cache-Control",
+  hasSecondaryUpstreamError ? "no-store" : MOVIE_CACHE_CONTROL
+);
+
+const credits = creditsResult.ok ? creditsResult.data : ({ cast: [], crew: [] } as unknown as Credits);
+const reviews = reviewsResult.ok ? reviewsResult.data : ({ results: [] } as unknown as MoviesReviews);
+const similarMovies = similarResult.ok ? similarResult.data : ({ results: [] } as unknown as SimilarMovies);
+const movieVideos = videosResult.ok ? videosResult.data : ({ results: [] } as unknown as VideoMovies);
+const releaseDate = releaseDatesResult.ok ? releaseDatesResult.data : ({ results: [] } as unknown as ReleaseDate);
 
 const genres = Array.isArray(movieDetails.genres) ? movieDetails.genres : [];
 const genreNames = genres.map((genre) => genre.name).join(", ");
@@ -94,9 +130,12 @@ function getRuntime(runtime: number) {
       overview={`${movieDetails.overview ?? ""}`}
       runtime={movieDetails.runtime ? getRuntime(movieDetails.runtime) : ""}
       genres={genres}
+      credits={credits}
+      movieVideos={movieVideos}
+      releaseDate={releaseDate}
     />
-    <TopCast movieId={`${movieId}`} />
-    <ReviewsContainer movieId={`${movieId}`} />
-    <SimilarMoviesContainer movieId={`${movieId}`} />
+    <TopCast movieId={`${movieId}`} credits={credits} />
+    <ReviewsContainer movieId={`${movieId}`} reviews={reviews} />
+    <SimilarMoviesContainer movieId={`${movieId}`} similarMovies={similarMovies} />
   </div>
 </Layout>

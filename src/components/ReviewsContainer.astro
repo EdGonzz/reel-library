@@ -7,11 +7,15 @@ import NotFound from "@/assets/svg/notFound.svg";
 
 interface Props {
   movieId: string;
+  reviews?: MoviesReviews;
 }
 
-const { movieId } = Astro.props;
+const { movieId, reviews: prefetchedReviews } = Astro.props;
 
-const reviews = await getDetailsMovie(movieId, "/reviews");
+const reviews =
+  prefetchedReviews !== undefined
+    ? prefetchedReviews
+    : await getDetailsMovie(movieId, "/reviews");
 
 function getReviews(reviews: MoviesReviews) {
   let movies = Array.isArray(reviews?.results) ? reviews.results : [];

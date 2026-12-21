@@ -4,11 +4,15 @@ import { getDetailsMovie } from "@/services/getDetailsMovie";
 
 interface Props {
   movieId: string;
+  credits?: Credits;
 }
 
-const { movieId } = Astro.props;
+const { movieId, credits: prefetchedCredits } = Astro.props;
 
-const credits = (await getDetailsMovie(movieId, "/credits")) as Credits;
+const credits =
+  prefetchedCredits !== undefined
+    ? prefetchedCredits
+    : ((await getDetailsMovie(movieId, "/credits")) as Credits);
 
 function getTopBilledCast(credits: Credits) {
   let cast = Array.isArray(credits?.cast)

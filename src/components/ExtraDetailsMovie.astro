@@ -10,23 +10,29 @@ interface Props {
   movieId: string;
   average: string;
   runtime: string;
+  releaseDate?: ReleaseDate;
 }
 
-const { average, runtime, movieId } = Astro.props;
+const { average, runtime, movieId, releaseDate: prefetchedReleaseDate } =
+  Astro.props;
 
-const releaseDate = (await getDetailsMovie(
-  movieId,
-  "/release_dates"
-)) as ReleaseDate;
+const releaseDate =
+  prefetchedReleaseDate !== undefined
+    ? prefetchedReleaseDate
+    : ((await getDetailsMovie(movieId, "/release_dates")) as ReleaseDate);
 
 function getReleaseDate(releaseDate: ReleaseDate) {
-  const result = releaseDate.results.find(
+  const results = Array.isArray(releaseDate?.results)
+    ? releaseDate.results
+    : [];
+  const result = results.find(
     (result: Result) => result.iso_3166_1 === "EE" || result.iso_3166_1 === "US"
   );
 
-  if (!result) return "";
+  const rawDate = result?.release_dates?.[0]?.release_date;
+  if (!rawDate) return "";
 
-  const date = new Date(result.release_dates[0].release_date);
+  const date = new Date(rawDate);
   const day = date.getUTCDate();
   const month = date.getUTCMonth() + 1;
   const year = date.getUTCFullYear();

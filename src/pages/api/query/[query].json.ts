@@ -5,14 +5,35 @@ export const prerender = false;
 
 const SEARCH_CACHE_CONTROL =
   "public, max-age=1800, s-maxage=21600, stale-while-revalidate=86400";
+const INVALID_QUERY_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400";
 
-export const GET: APIRoute = async ({ params }) => {
-  const query = (params.query ?? "").trim();
+function extractQueryParam(request: Request, fallback: string): string | null {
+  try {
+    const pathname = new URL(request.url).pathname;
+    const prefix = "/api/query/";
+    const suffix = ".json";
+
+    if (pathname.startsWith(prefix) && pathname.endsWith(suffix)) {
+      const encoded = pathname.slice(prefix.length, -suffix.length);
+      return decodeURIComponent(encoded);
+    }
+  } catch (error) {
+    if (error instanceof URIError) {
+      return null;
+    }
+  }
+
+  return fallback;
+}
+
+export const GET: APIRoute = async ({ params, request }) => {
+  const rawQuery = extractQueryParam(request, params.query ?? "");
+  const query = rawQuery !== null ? rawQuery.trim() : "";
 
   if (!query || query.length > 100) {
     return new Response(null, {
       status: 404,
-      headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" },
+      headers: { "Cache-Control": INVALID_QUERY_CACHE_CONTROL },
     });
   }
 
