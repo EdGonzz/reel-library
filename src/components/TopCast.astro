@@ -4,16 +4,22 @@ import { getDetailsMovie } from "@/services/getDetailsMovie";
 
 interface Props {
   movieId: string;
+  credits?: Credits;
 }
 
-const { movieId } = Astro.props;
+const { movieId, credits: prefetchedCredits } = Astro.props;
 
-const credits = (await getDetailsMovie(movieId, "/credits")) as Credits;
+const credits =
+  prefetchedCredits !== undefined
+    ? prefetchedCredits
+    : ((await getDetailsMovie(movieId, "/credits")) as Credits);
 
 function getTopBilledCast(credits: Credits) {
-  let cast = credits.cast.filter(
-    (cast: Cast) => cast && cast.order !== undefined && cast.order < 6
-  );
+  let cast = Array.isArray(credits?.cast)
+    ? credits.cast.filter(
+        (cast: Cast) => cast && cast.order !== undefined && cast.order < 6
+      )
+    : [];
 
   if (cast.length > 0) {
     return cast.sort((a, b) => b.popularity - a.popularity);

@@ -7,14 +7,20 @@ import { getDetailsMovie } from "@/services/getDetailsMovie";
 
 interface Props {
   movieId: string;
+  similarMovies?: SimilarMovies;
 }
 
-const { movieId } = Astro.props;
+const { movieId, similarMovies: prefetchedSimilarMovies } = Astro.props;
 
-const similarMovies = await getDetailsMovie(movieId, "/similar");
+const similarMovies =
+  prefetchedSimilarMovies !== undefined
+    ? prefetchedSimilarMovies
+    : await getDetailsMovie(movieId, "/similar");
 
 function getSimilarMovies(similarMovies: SimilarMovies) {
-  let movies = similarMovies.results;
+  let movies = Array.isArray(similarMovies?.results)
+    ? similarMovies.results
+    : [];
 
   if (movies.length > 0) {
     return movies.sort((a, b) => b.popularity - a.popularity);

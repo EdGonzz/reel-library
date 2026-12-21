@@ -4,29 +4,36 @@ import { type VideoMovies, type VideoResult } from "@/types/VideoMovies";
 
 interface Props {
   movieId: string;
+  movieVideos?: VideoMovies;
 }
 
-const { movieId } = Astro.props;
+const { movieId, movieVideos: prefetchedVideos } = Astro.props;
 
-const movieVideos = (await getDetailsMovie(movieId, "/videos")) as VideoMovies;
+const movieVideos =
+  prefetchedVideos !== undefined
+    ? prefetchedVideos
+    : ((await getDetailsMovie(movieId, "/videos")) as VideoMovies);
 
 function getTrailer(movieVideos: VideoMovies) {
-  if (!movieVideos.results.length) return "";
+  const results = Array.isArray(movieVideos?.results)
+    ? movieVideos.results
+    : [];
+  if (!results.length) return "";
 
-  let trailer = movieVideos.results.find(
+  let trailer = results.find(
     (result: VideoResult) =>
       result.type === "Trailer" && result.official && result.site === "YouTube"
   );
 
   if (!trailer) {
-    trailer = movieVideos.results.find(
+    trailer = results.find(
       (result: VideoResult) =>
         result.type === "Trailer" && result.site === "YouTube"
     );
   }
 
-  if (!trailer && movieVideos.results.length > 0) {
-    trailer = movieVideos.results[0];
+  if (!trailer && results.length > 0) {
+    trailer = results[0];
   }
 
   return trailer ? trailer.key : "";

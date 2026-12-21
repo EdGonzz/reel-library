@@ -1,5 +1,7 @@
 ---
 import { type Credits, type Cast } from "@/types/apiCreditsMovie.ts";
+import { type VideoMovies } from "@/types/VideoMovies";
+import { type ReleaseDate } from "@/types/apiReleaseDate";
 import CategoriesButtons from "./CategoriesButtons.astro";
 import ExtraDetailsMovie from "./ExtraDetailsMovie.astro";
 import VideoButton from "./VideoButton.astro";
@@ -15,17 +17,36 @@ interface Props {
   overview: string;
   runtime: string;
   genres: Object[];
+  credits?: Credits;
+  movieVideos?: VideoMovies;
+  releaseDate?: ReleaseDate;
 }
 
-const { movieId, img, title, average, alt, overview, runtime, genres } =
-  Astro.props;
+const {
+  movieId,
+  img,
+  title,
+  average,
+  alt,
+  overview,
+  runtime,
+  genres,
+  credits: prefetchedCredits,
+  movieVideos,
+  releaseDate,
+} = Astro.props;
 
-const credits = await getDetailsMovie(movieId, "/credits");
+const credits =
+  prefetchedCredits !== undefined
+    ? prefetchedCredits
+    : await getDetailsMovie(movieId, "/credits");
 
 function getMostPopularDirector(credits: Credits) {
-  let directors = credits.crew.filter(
-    (crew: Cast) => crew && crew.department === "Directing"
-  );
+  let directors = Array.isArray(credits?.crew)
+    ? credits.crew.filter(
+        (crew: Cast) => crew && crew.department === "Directing"
+      )
+    : [];
 
   if (directors.length > 0) {
     return directors.sort((a, b) => b.popularity - a.popularity);
@@ -67,6 +88,7 @@ function getMostPopularDirector(credits: Credits) {
         movieId={movieId}
         average={average}
         runtime={runtime}
+        releaseDate={releaseDate}
       />
       <div class="flex flex-wrap gap-1">
         {
@@ -86,6 +108,6 @@ function getMostPopularDirector(credits: Credits) {
         {credits ? getMostPopularDirector(credits)[0]?.name : "unknown"}
       </p>
     </div>
-    <VideoButton movieId={movieId || ""} />
+    <VideoButton movieId={movieId || ""} movieVideos={movieVideos} />
   </div>
 </section>

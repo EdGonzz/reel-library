@@ -1,7 +1,11 @@
 ---
 import { type DetailsMovie } from "@/types/apiDetailsMovies";
+import { type Credits } from "@/types/apiCreditsMovie";
 import { type MoviesReviews } from "@/types/apiMovieReviews";
-import { getDetailsMovie } from "@/services/getDetailsMovie";
+import { type SimilarMovies } from "@/types/apiSimilarMovies";
+import { type VideoMovies } from "@/types/VideoMovies";
+import { type ReleaseDate } from "@/types/apiReleaseDate";
+import { getDetailsMovieResult } from "@/services/getDetailsMovie";
 import Layout from "@/layouts/Layout.astro";
 import DetailsMovies from "@/components/DetailsMovies.astro";
 import TopCast from "@/components/TopCast.astro";
@@ -10,13 +14,94 @@ import ReviewsContainer from "@/components/ReviewsContainer.astro";
 
 export const prerender = false;
 
+const MOVIE_CACHE_CONTROL =
+  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+// Malformed IDs (e.g. crawler/bot probes) can never become valid, so cache longer at the edge.
+const INVALID_ID_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400";
+// Confirmed TMDB 404s use a shorter TTL in case a movie entry is later added.
+const NOT_FOUND_CACHE_CONTROL = "public, max-age=600, s-maxage=3600";
+
 const { id: movieId } = Astro.params;
 
-let movieDetails;
-
-if (movieId) {
-  movieDetails = (await getDetailsMovie(movieId)) as DetailsMovie;
+if (!movieId || !/^\d+$/.test(movieId)) {
+  return new Response("Not Found", {
+    status: 404,
+    headers: {
+      "Cache-Control": INVALID_ID_CACHE_CONTROL,
+    },
+  });
 }
+
+const movieResult = await getDetailsMovieResult<DetailsMovie>(movieId);
+
+if (!movieResult.ok) {
+  if (movieResult.reason === "not_found") {
+    return new Response("Not Found", {
+      status: 404,
+      headers: {
+        "Cache-Control": NOT_FOUND_CACHE_CONTROL,
+      },
+    });
+  }
+
+  return new Response("Bad Gateway", {
+    status: 502,
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+const movieDetails = movieResult.data;
+
+if (!movieDetails || typeof movieDetails.id !== "number") {
+  return new Response("Bad Gateway", {
+    status: 502,
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+const [
+  creditsResult,
+  reviewsResult,
+  similarResult,
+  videosResult,
+  releaseDatesResult,
+] = await Promise.all([
+  getDetailsMovieResult<Credits>(movieId, "/credits"),
+  getDetailsMovieResult<MoviesReviews>(movieId, "/reviews"),
+  getDetailsMovieResult<SimilarMovies>(movieId, "/similar"),
+  getDetailsMovieResult<VideoMovies>(movieId, "/videos"),
+  getDetailsMovieResult<ReleaseDate>(movieId, "/release_dates"),
+]);
+
+const hasSecondaryUpstreamError = [
+  creditsResult,
+  reviewsResult,
+  similarResult,
+  videosResult,
+  releaseDatesResult,
+].some((result) => !result.ok && result.reason === "upstream_error");
+
+Astro.response.headers.set(
+  "Cache-Control",
+  hasSecondaryUpstreamError ? "no-store" : MOVIE_CACHE_CONTROL
+);
+
+const credits = creditsResult.ok ? creditsResult.data : ({ cast: [], crew: [] } as unknown as Credits);
+const reviews = reviewsResult.ok ? reviewsResult.data : ({ results: [] } as unknown as MoviesReviews);
+const similarMovies = similarResult.ok ? similarResult.data : ({ results: [] } as unknown as SimilarMovies);
+const movieVideos = videosResult.ok ? videosResult.data : ({ results: [] } as unknown as VideoMovies);
+const releaseDate = releaseDatesResult.ok ? releaseDatesResult.data : ({ results: [] } as unknown as ReleaseDate);
+
+const genres = Array.isArray(movieDetails.genres) ? movieDetails.genres : [];
+const genreNames = genres.map((genre) => genre.name).join(", ");
+const voteAverage =
+  typeof movieDetails.vote_average === "number"
+    ? movieDetails.vote_average.toFixed(1)
+    : "0.0";
 
 function getRuntime(runtime: number) {
   const hours = Math.floor(runtime / 60);
@@ -26,27 +111,31 @@ function getRuntime(runtime: number) {
 ---
 
 <Layout
-  title=`${movieDetails?.title} - Reel Library`
-  description=`${movieDetails?.overview}`
-  keywords=`${movieDetails?.title}, ${movieDetails?.overview}, ${movieDetails?.genres.map((genre : any) => genre.name)}, Reel Library, películas, biblioteca de películas, TMDB API, movie database, películas populares, reseñas de películas, categorías de películas, Astro.js, desarrollo web, streaming, cartelera, movie ratings, React, JavaScript, frontend`
+  title=`${movieDetails.title} - Reel Library`
+  description=`${movieDetails.overview ?? ""}`
+  keywords=`${movieDetails.title}, ${movieDetails.overview ?? ""}, ${genreNames}, Reel Library, películas, biblioteca de películas, TMDB API, movie database, películas populares, reseñas de películas, categorías de películas, Astro.js, desarrollo web, streaming, cartelera, movie ratings, React, JavaScript, frontend`
   canonical=`https://reel-library.vercel.app/movie/${movieId}`
-  imageMobile=`https://image.tmdb.org/t/p/w400${movieDetails?.poster_path}`
-  imageDesktop=`https://image.tmdb.org/t/p/w400${movieDetails?.poster_path}`
-  altMobile=`${movieDetails?.title} page description in Reel Library`
+  robots="noindex, nofollow"
+  imageMobile=`https://image.tmdb.org/t/p/w400${movieDetails.poster_path}`
+  imageDesktop=`https://image.tmdb.org/t/p/w400${movieDetails.poster_path}`
+  altMobile=`${movieDetails.title} page description in Reel Library`
 >
   <div class="flex flex-col gap-5 md:gap-10">
     <DetailsMovies
       movieId=`${movieId}`
-      img=`${movieDetails?.poster_path}`
-      title={`${movieDetails?.title}`}
-      average={`${movieDetails?.vote_average.toFixed(1)}`}
-      alt={`${movieDetails?.title}`}
-      overview={`${movieDetails?.overview}`}
-      runtime={movieDetails?.runtime ? getRuntime(movieDetails.runtime) : ""}
-      genres={movieDetails?.genres || []}
+      img=`${movieDetails.poster_path}`
+      title={`${movieDetails.title}`}
+      average={voteAverage}
+      alt={`${movieDetails.title}`}
+      overview={`${movieDetails.overview ?? ""}`}
+      runtime={movieDetails.runtime ? getRuntime(movieDetails.runtime) : ""}
+      genres={genres}
+      credits={credits}
+      movieVideos={movieVideos}
+      releaseDate={releaseDate}
     />
-    <TopCast movieId={`${movieId}`} />
-    <ReviewsContainer movieId={`${movieId}`} />
-    <SimilarMoviesContainer movieId={`${movieId}`} />
+    <TopCast movieId={`${movieId}`} credits={credits} />
+    <ReviewsContainer movieId={`${movieId}`} reviews={reviews} />
+    <SimilarMoviesContainer movieId={`${movieId}`} similarMovies={similarMovies} />
   </div>
 </Layout>
